@@ -134,7 +134,8 @@ A reader picks the format by suffix, and a trailing `.gz` is read through gzip
 ignored. Each record a reader yields has a `location` of `[filename, "row=N"]`, and
 each of its texts is at `[filename, "row=N", column]`, where `column` is `"text"` for
 formats without columns. Rows count every line of a TXT or JSONL file, blank or not,
-and every data row of a CSV or TSV file, not counting the header. The exception is
+and every data row of a CSV or TSV file, not counting the header; a blank line
+there is a row of blank cells, so it is counted and written back. The exception is
 JSONL output read back in: a record or text there keeps the location it was written
 with, so it still points at the original input.
 

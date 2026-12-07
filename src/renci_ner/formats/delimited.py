@@ -25,7 +25,8 @@ class DelimitedFile(Format):
     Record per data row: location [filename, "row=N"], every cell of the row (excluded
     and blank ones too), and a Text for each non-empty cell in the chosen columns, at
     [filename, "row=N", column]. A row with nothing to annotate still gets a Record, so
-    the writer can put it back.
+    the writer can put it back; that includes a blank line, read as a row of blank cells
+    (as a one-column file writes an empty cell), so row numbers count it too.
 
     Reading refuses a header that repeats a name, and a row with non-blank cells beyond
     the header, rather than lose those cells.
@@ -64,10 +65,13 @@ class DelimitedFile(Format):
 
     def read(self) -> Iterator[Record[Text]]:
         with self._open(newline="") as f:
-            reader = csv.DictReader(f, dialect=self.dialect)
-            fieldnames = reader.fieldnames or []
-            # DictReader keeps only the last cell of a repeated column name, so the
-            # others would vanish from both the texts and the output.
+            # csv.reader rather than csv.DictReader, which silently skips blank lines:
+            # that would drop those rows from the output and shift every later row
+            # number. Blank lines before the header are still skipped, as there.
+            reader = csv.reader(f, dialect=self.dialect)
+            fieldnames = next((r for r in reader if r), [])
+            # A dict of cells keeps only the last cell of a repeated column name, so
+            # the others would vanish from both the texts and the output.
             repeated = sorted({c for c in fieldnames if fieldnames.count(c) > 1})
             if repeated:
                 raise ValueError(
@@ -89,25 +93,28 @@ class DelimitedFile(Format):
             columns = self.columns_include or [
                 c for c in fieldnames if c not in self.columns_exclude
             ]
-            for row, cells in enumerate(reader, start=1):
+            for row, values in enumerate(reader, start=1):
                 # Cells beyond the header have no column to go in, so they would be
                 # neither annotated nor written. Blank ones (trailing delimiters) are
                 # harmless; anything else is refused rather than dropped.
-                extra = [c for c in cells.get(None) or [] if c.strip()]
+                extra = [c for c in values[len(fieldnames) :] if c.strip()]
                 if extra:
                     raise ValueError(
                         f"{self.filename} row {row} has more cells than the header "
                         f"has columns ({fieldnames}); the extra cells are {extra}"
                     )
-                # A short row's missing cells come back as None; make them blank.
+                # A short row's missing cells, and every cell of a blank line, are
+                # blank.
+                padding = [""] * (len(fieldnames) - len(values))
+                cells = dict(zip(fieldnames, values + padding))
                 location = [self.filename, f"row={row}"]
                 yield Record(
                     location,
-                    {c: cells.get(c) or "" for c in fieldnames},
+                    cells,
                     {
                         column: Text(cells[column], location=[*location, column])
                         for column in columns
-                        if (cells.get(column) or "").strip()
+                        if cells[column].strip()
                     },
                 )
 

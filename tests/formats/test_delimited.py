@@ -239,6 +239,28 @@ def test_extra_cells_are_an_error(tmp_path):
         list(reader_for_file(str(path)).read())
 
 
+def test_blank_lines_are_rows(tmp_path):
+    # A blank line is a row of blank cells (how a one-column file writes an empty
+    # cell): it is counted, and written back, rather than skipped. Blank lines before
+    # the header are not rows.
+    path = tmp_path / "in.csv"
+    path.write_text("\ntext\nbrain\n\nheart\n")
+    records = list(reader_for_file(str(path)).read())
+    assert [(r.location[1], r.cells, list(r.texts)) for r in records] == [
+        ("row=1", {"text": "brain"}, ["text"]),
+        ("row=2", {"text": ""}, []),
+        ("row=3", {"text": "heart"}, ["text"]),
+    ]
+    out = io.StringIO()
+    writer_for_format("csv").write(records, out)
+    rows = rows_of(out.getvalue())
+    assert [(r["text"], r["annotation_row"]) for r in rows] == [
+        ("brain", "1"),
+        ("", "2"),
+        ("heart", "3"),
+    ]
+
+
 def test_blank_extra_cells_are_ignored(tmp_path):
     path = tmp_path / "in.csv"
     path.write_text("id,text\n1,brain,,\n")
