@@ -167,7 +167,14 @@ class Text:
     Text and AnnotatedText are deliberately separate classes, neither a subclass of the
     other, so the type says whether a text has been annotated: annotating an
     AnnotatedText again goes through reannotate(), which builds on its annotations.
+
+    It is frozen so its fields can't be reassigned, but it is not hashable: `location`
+    is a list, which the rest of the library expects.
     """
+
+    # frozen=True would generate a __hash__ that fails on the list; this says plainly
+    # that a Text is unhashable (e.g. to collections.abc.Hashable).
+    __hash__ = None
 
     text: str
     location: list[str] = field(default_factory=list)
@@ -296,7 +303,12 @@ class Record(Generic[T]):
     Each text's own location is the record's location plus its field, so it still makes
     sense on its own. Texts carry a copy of their location rather than a reference back
     to the Record, which would make the two refer to each other; see #34 for why.
+
+    Like Text, it is frozen but not hashable, since its fields are lists and dicts.
     """
+
+    # See Text.__hash__.
+    __hash__ = None
 
     location: list[str]
     cells: dict[str, str]
@@ -331,9 +343,14 @@ class Record(Generic[T]):
     def annotate(
         self, annotator: "Annotator", props: dict = None
     ) -> "Record[AnnotatedText]":
-        """Annotate every text with the annotator; location and cells are kept."""
+        """
+        Annotate every text with the annotator; location and cells are kept, as copies,
+        so changing them in either record doesn't change the other.
+        """
         return replace(
             self,
+            location=list(self.location),
+            cells=dict(self.cells),
             texts={
                 name: annotator.annotate(text, props)
                 for name, text in self.texts.items()

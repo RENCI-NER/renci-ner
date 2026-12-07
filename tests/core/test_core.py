@@ -1,4 +1,5 @@
 import json
+from collections.abc import Hashable
 
 import pytest
 
@@ -239,6 +240,16 @@ def test_record_annotate_keeps_location_and_cells():
     assert text.annotations[0].label == "BRAIN"
     # The original record is unchanged.
     assert isinstance(record.texts["name"], Text)
+    # Its location and cells are copies, not shared with the original.
+    assert result.location is not record.location
+    assert result.cells is not record.cells
+
+
+def test_text_and_record_are_not_hashable():
+    for item in [Text("brain", ["in.txt"]), csv_record()]:
+        assert not isinstance(item, Hashable)
+        with pytest.raises(TypeError, match="unhashable"):
+            hash(item)
 
 
 def test_record_cannot_be_annotated_twice():
