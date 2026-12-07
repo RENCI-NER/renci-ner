@@ -267,6 +267,11 @@ def test_record_from_text():
         assert record.texts == {"text": text}
 
 
+def test_record_texts_must_be_cells():
+    with pytest.raises(ValueError, match=r"\['name'\].*not among its cells"):
+        Record(["in.csv", "row=1"], {"id": "1"}, {"name": Text("brain")})
+
+
 def test_record_to_dict():
     d = csv_record().annotate(Upper()).to_dict()
     assert d["@type"] == "renci_ner:Record"

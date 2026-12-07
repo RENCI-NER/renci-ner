@@ -112,6 +112,8 @@ def test_jsonl_write_and_read(tmp_path):
         '{"@type": "renci_ner:Record", "location": "in.csv", "cells": {}, "texts": {}}',
         '{"@type": "renci_ner:Record", "cells": {"a": "b"}, '
         '"texts": {"a": {"text": "b", "location": {"row": 1}}}}',
+        '{"@type": "renci_ner:Record", "cells": {"id": "1"}, '
+        '"texts": {"name": {"text": "brain"}}}',
     ],
 )
 def test_jsonl_bad_lines_name_file_and_row(tmp_path, line):

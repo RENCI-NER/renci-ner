@@ -292,15 +292,25 @@ class Record(Generic[T]):
     `location` is where the record came from, such as [filename, "row=N"]. `cells` holds
     every field of the record, including ones that aren't annotated (an `id` column,
     say), so a writer can reproduce all of it. `texts` maps each field to annotate onto
-    its Text or AnnotatedText, in field order; each text's own location is the record's
-    location plus its field, so it still makes sense on its own. Texts carry a copy of
-    their location rather than a reference back to the Record, which would make the two
-    refer to each other; see #34 for why.
+    its Text or AnnotatedText, in field order; each such field must also be in `cells`.
+    Each text's own location is the record's location plus its field, so it still makes
+    sense on its own. Texts carry a copy of their location rather than a reference back
+    to the Record, which would make the two refer to each other; see #34 for why.
     """
 
     location: list[str]
     cells: dict[str, str]
     texts: dict[str, T]
+
+    def __post_init__(self):
+        # A writer reproduces a record from its cells, so a text in a field that isn't
+        # one of them would be annotated but have no column to be shown in.
+        missing = [name for name in self.texts if name not in self.cells]
+        if missing:
+            raise ValueError(
+                f"Record at {self.location} has texts in fields {missing} that are not "
+                f"among its cells {list(self.cells)}"
+            )
 
     @classmethod
     def from_text(cls, text: Text | AnnotatedText) -> "Record":

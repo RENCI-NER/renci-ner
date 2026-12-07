@@ -61,6 +61,12 @@ class JsonlFile(Format):
                 f'"text") at {where}'
             )
         location = JsonlFile._location(data, location, where)
+        missing = [name for name in texts if name not in cells]
+        if missing:
+            raise ValueError(
+                f"Expected every field in texts to be in cells at {where}, but "
+                f"{missing} are not"
+            )
         return Record(
             location,
             cells,

@@ -249,8 +249,9 @@ One line or row of input with the texts in it to annotate, as read by
 * `location` (list of str): Where the record came from, e.g. `[filename, "row=N"]`.
 * `cells` (dict of str): Every field of the record, including ones that aren't
   annotated, so a writer can reproduce all of it.
-* `texts` (dict of `Text` or `AnnotatedText`): The fields to annotate. Each text's
-  location is the record's location plus its field name.
+* `texts` (dict of `Text` or `AnnotatedText`): The fields to annotate, each of which
+  must also be in `cells` (`ValueError` otherwise). Each text's location is the
+  record's location plus its field name.
 
 `record.annotate(annotator)` returns a new `Record` whose texts are `AnnotatedText`s,
 with the same location and cells.
