@@ -89,10 +89,11 @@ def test_jsonl_write_and_read(tmp_path):
     assert records[0].location == ["in.csv", "row=1"]
     assert records[0].cells == {"id": "1", "text": "The brain."}
     assert records[0].texts["text"] == Text("The brain.", ["in.txt", "row=1", "text"])
-    # A single-text line becomes a one-text record at its row of the JSONL file;
-    # its text keeps the line's own location if it has one.
+    # A single-text line becomes a one-text record at its row of the JSONL file,
+    # or at the line's own location if it has one.
     assert records[1].location == [str(path), "row=3"]
     assert records[1].texts["text"].location == [str(path), "row=3", "text"]
+    assert records[2].location == ["in.txt", "row=1"]
     assert records[2].texts["text"].location == ["in.txt", "row=1", "text"]
 
 

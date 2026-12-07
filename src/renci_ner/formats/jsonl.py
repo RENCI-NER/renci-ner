@@ -14,7 +14,7 @@ class JsonlFile(Format):
     annotate (annotations are not read back yet, see #25), so annotated output can be
     used as input again. A line that is a single text, {"text": ..., "location": ...},
     such as an AnnotatedText.to_dict() from older output, is read as a one-text Record;
-    its text keeps the line's own location, so it still points at the original input.
+    it keeps the line's own location, so it still points at the original input.
     """
 
     def read(self) -> Iterator[Record[Text]]:
@@ -35,7 +35,9 @@ class JsonlFile(Format):
                         data["text"],
                         location=data.get("location") or [*location, "text"],
                     )
-                    yield Record(location, {"text": text.text}, {"text": text})
+                    # A text with its own location is put back at that row and
+                    # field (see Record.from_text()), not at this line of the file.
+                    yield Record.from_text(text)
                 else:
                     raise ValueError(
                         f'Expected a Record or a JSON object with a string "text" at '
