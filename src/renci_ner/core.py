@@ -1,7 +1,7 @@
 import functools
 import json
 from dataclasses import dataclass, field, replace
-from typing import Self
+from typing import Generic, Self, TypeVar
 
 
 @dataclass
@@ -158,6 +158,35 @@ class NormalizedAnnotation(Annotation):
         return super().to_dict() | {"biolink_type": self.biolink_type}
 
 
+@dataclass(frozen=True)
+class Text:
+    """
+    A text that has not been annotated yet, with where it came from.
+
+    `Annotator.annotate()` turns a Text into an AnnotatedText with the same `location`.
+    Text and AnnotatedText are deliberately separate classes, neither a subclass of the
+    other, so the type says whether a text has been annotated: annotating an
+    AnnotatedText again goes through reannotate(), which builds on its annotations.
+
+    It is frozen so its fields can't be reassigned, but it is not hashable: `location`
+    is a list, which the rest of the library expects.
+    """
+
+    # frozen=True would generate a __hash__ that fails on the list; this says plainly
+    # that a Text is unhashable (e.g. to collections.abc.Hashable).
+    __hash__ = None
+
+    text: str
+    location: list[str] = field(default_factory=list)
+
+    def to_dict(self) -> dict:
+        return {
+            "@type": "renci_ner:Text",
+            "text": self.text,
+            "location": self.location,
+        }
+
+
 @dataclass
 class AnnotatedText:
     """
@@ -256,6 +285,87 @@ class AnnotatedText:
         return replace(self, annotations=new_annotations)
 
 
+T = TypeVar("T", Text, AnnotatedText)
+
+
+@dataclass(frozen=True)
+class Record(Generic[T]):
+    """
+    One unit of input, such as a line of a text file or a row of a CSV file, with the
+    texts in it to annotate. A reader in renci_ner.formats yields a Record[Text];
+    `record.annotate(annotator)` gives a Record[AnnotatedText] with the same location and
+    cells, which a writer takes.
+
+    `location` is where the record came from, such as [filename, "row=N"]. `cells` holds
+    every field of the record, including ones that aren't annotated (an `id` column,
+    say), so a writer can reproduce all of it. `texts` maps each field to annotate onto
+    its Text or AnnotatedText, in field order; each such field must also be in `cells`.
+    Each text's own location is the record's location plus its field, so it still makes
+    sense on its own. Texts carry a copy of their location rather than a reference back
+    to the Record, which would make the two refer to each other; see #34 for why.
+
+    Like Text, it is frozen but not hashable, since its fields are lists and dicts.
+    """
+
+    # See Text.__hash__.
+    __hash__ = None
+
+    location: list[str]
+    cells: dict[str, str]
+    texts: dict[str, T]
+
+    def __post_init__(self):
+        # A writer reproduces a record from its cells, so a text in a field that isn't
+        # one of them would be annotated but have no column to be shown in.
+        missing = [name for name in self.texts if name not in self.cells]
+        if missing:
+            raise ValueError(
+                f"Record at {self.location} has texts in fields {missing} that are not "
+                f"among its cells {list(self.cells)}"
+            )
+
+    @classmethod
+    def from_text(cls, text: Text | AnnotatedText) -> "Record":
+        """
+        A record holding a single text. A text whose location ends in a "row=N" and a
+        field, as a reader gives it, is put back in that field of a record at the
+        location without the field, so a writer still finds the row number at the end
+        of the record's location. Any other text goes in a field called "text", in a
+        record at the text's own location.
+        """
+        location = list(text.location)
+        if len(location) >= 2 and str(location[-2]).startswith("row="):
+            field_name = location.pop()
+        else:
+            field_name = "text"
+        return cls(location, {field_name: text.text}, {field_name: text})
+
+    def annotate(
+        self, annotator: "Annotator", props: dict = None
+    ) -> "Record[AnnotatedText]":
+        """
+        Annotate every text with the annotator; location and cells are kept, as copies,
+        so changing them in either record doesn't change the other.
+        """
+        return replace(
+            self,
+            location=list(self.location),
+            cells=dict(self.cells),
+            texts={
+                name: annotator.annotate(text, props)
+                for name, text in self.texts.items()
+            },
+        )
+
+    def to_dict(self) -> dict:
+        return {
+            "@type": "renci_ner:Record",
+            "location": self.location,
+            "cells": self.cells,
+            "texts": {name: text.to_dict() for name, text in self.texts.items()},
+        }
+
+
 def _shifted(annotation: Annotation, offset: int) -> Annotation:
     """
     Return a copy of an annotation, and of every annotation in its based_on chain, moved `offset`
@@ -292,23 +402,36 @@ class Annotator:
             version="0.0.1",
         )
 
-    def annotate(self, text: str | AnnotatedText, props: dict = None) -> AnnotatedText:
+    def annotate(self, text: str | Text, props: dict = None) -> AnnotatedText:
         """
         Annotate a text. Service-specific properties (see supported_properties for descriptions) can be passed in via
         `props`. Results are cached per (text, props); pass `skip_cache: True` to bypass the cache.
 
-        `text` may be an AnnotatedText (such as one from a renci_ner.formats reader): its text is annotated and the
-        result keeps its `location`. Any annotations it already has are ignored; use reannotate() to build on them.
+        `text` may be a Text (such as one from a renci_ner.formats reader): the result keeps its `location`. An
+        AnnotatedText is refused rather than re-annotated from scratch, which would drop its annotations; use its
+        reannotate() to build on them.
 
         The returned AnnotatedText may be shared with later callers, so don't modify it.
 
-        :param text: The text to annotate, as a str or an AnnotatedText.
+        :param text: The text to annotate, as a str or a Text.
         :param props: Properties supported by this annotator to use during the annotation.
         :return AnnotatedText: The annotated text.
         """
-        if isinstance(text, AnnotatedText):
+        if isinstance(text, Text):
             # replace() makes a copy, so this never modifies a cached result.
             return replace(self.annotate(text.text, props), location=text.location)
+        if isinstance(text, AnnotatedText):
+            raise TypeError(
+                "Can't annotate an AnnotatedText, since that would drop its annotations; "
+                "use its reannotate() to build on them, or annotate a Text or str"
+            )
+        if isinstance(text, Record):
+            raise TypeError(
+                "Can't annotate a Record directly; use record.annotate(annotator), "
+                "which annotates each of its texts"
+            )
+        if not isinstance(text, str):
+            raise TypeError(f"Can only annotate a str or Text, not {text!r}")
         props = dict(props or {})
         skip_cache = props.pop("skip_cache", False)
         if skip_cache or not self.cache_size:
