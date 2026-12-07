@@ -33,7 +33,7 @@ class JsonlFile(Format):
                 elif isinstance(data, dict) and isinstance(data.get("text"), str):
                     text = Text(
                         data["text"],
-                        location=data.get("location") or [*location, "text"],
+                        location=self._location(data, [*location, "text"], where),
                     )
                     # A text with its own location is put back at that row and
                     # field (see Record.from_text()), not at this line of the file.
@@ -60,15 +60,37 @@ class JsonlFile(Format):
                 f'Expected a Record with "cells" and "texts" (each with a string '
                 f'"text") at {where}'
             )
-        location = data.get("location") or location
+        location = JsonlFile._location(data, location, where)
         return Record(
             location,
             cells,
             {
-                name: Text(t["text"], location=t.get("location") or [*location, name])
+                name: Text(
+                    t["text"],
+                    location=JsonlFile._location(t, [*location, name], where),
+                )
                 for name, t in texts.items()
             },
         )
+
+    @staticmethod
+    def _location(data: dict, default: list[str], where: str) -> list[str]:
+        """
+        The "location" in data, or default if it has none. Anything but a list of
+        strings is refused: a string would otherwise be split into its characters
+        when a field is added to it.
+        """
+        location = data.get("location")
+        if not location:
+            return default
+        if not (
+            isinstance(location, list) and all(isinstance(p, str) for p in location)
+        ):
+            raise ValueError(
+                f'Expected "location" to be a list of strings at {where}, got: '
+                f"{json.dumps(location)[:100]}"
+            )
+        return location
 
     def write(self, records: Iterable[Record | Text | AnnotatedText], file) -> None:
         for record in as_records(records):
