@@ -141,6 +141,25 @@ def test_write_bare_texts():
     assert [r["annotation_row"] for r in rows] == ["", ""]
 
 
+def test_write_texts_read_from_a_csv(tmp_path):
+    # Texts written without their Records keep their row number and column.
+    path = tmp_path / "in.csv"
+    path.write_text(CSV)
+    records = reader_for_file(str(path), columns_exclude=["id"]).read()
+    texts = [Canned().annotate(t) for r in records for t in r.texts.values()]
+    out = io.StringIO()
+    writer_for_format("csv").write(texts, out)
+    rows = rows_of(out.getvalue())
+    assert [
+        (r["annotation_row"], r["annotation_column"], r["annotation_id"]) for r in rows
+    ] == [
+        ("1", "name", "UBERON:0000955"),
+        ("1", "name", "UMLS:C0006104"),
+        ("1", "description", "UBERON:0000955"),
+        ("3", "name", ""),
+    ]
+
+
 def test_write_records_from_txt_input(tmp_path):
     path = tmp_path / "in.txt"
     path.write_text("brain\n\nheart\n")

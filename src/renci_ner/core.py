@@ -304,8 +304,19 @@ class Record(Generic[T]):
 
     @classmethod
     def from_text(cls, text: Text | AnnotatedText) -> "Record":
-        """A record holding a single text, in a field called "text"."""
-        return cls(list(text.location), {"text": text.text}, {"text": text})
+        """
+        A record holding a single text. A text whose location ends in a "row=N" and a
+        field, as a reader gives it, is put back in that field of a record at the
+        location without the field, so a writer still finds the row number at the end
+        of the record's location. Any other text goes in a field called "text", in a
+        record at the text's own location.
+        """
+        location = list(text.location)
+        if len(location) >= 2 and str(location[-2]).startswith("row="):
+            field_name = location.pop()
+        else:
+            field_name = "text"
+        return cls(location, {field_name: text.text}, {field_name: text})
 
     def annotate(
         self, annotator: "Annotator", props: dict = None

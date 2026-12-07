@@ -253,11 +253,18 @@ def test_annotate_refuses_a_record():
 
 
 def test_record_from_text():
-    text = Text("brain", ["in.txt", "row=3", "text"])
+    # A text from a reader goes back in its own field of a record at its row.
+    text = Text("brain", ["in.csv", "row=3", "name"])
     record = Record.from_text(text)
-    assert record.location == ["in.txt", "row=3", "text"]
-    assert record.cells == {"text": "brain"}
-    assert record.texts == {"text": text}
+    assert record.location == ["in.csv", "row=3"]
+    assert record.cells == {"name": "brain"}
+    assert record.texts == {"name": text}
+    # Any other text is in a "text" field, at its own location.
+    for location in [[], ["doc1"], ["in.txt", "line 3"]]:
+        text = Text("brain", location)
+        record = Record.from_text(text)
+        assert record.location == location
+        assert record.texts == {"text": text}
 
 
 def test_record_to_dict():

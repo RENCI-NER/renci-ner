@@ -105,7 +105,9 @@ with open_text("out.csv", "w", newline="") as out:
 ```
 
 Any reader can feed any writer, and a writer also accepts bare `Text`s and
-`AnnotatedText`s, each written as a one-text record.
+`AnnotatedText`s, each written as a one-text record. A text a reader gave, at
+`[filename, "row=N", column]`, is written at its row and column, so annotating the
+texts of each record and writing them without their records still gives row numbers.
 
 * `.txt`: one text per line; blank lines are skipped. Writing emits only the texts,
   each on its own line, and raises `ValueError` for a text containing a line break
